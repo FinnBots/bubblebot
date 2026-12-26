@@ -2394,6 +2394,11 @@ if(!HEADLESS){
   let s=freshRun(), active=true, prevPhase='play';
 
   document.body.classList.add((RUN.w/RUN.h) < 1 ? 'is-portrait' : 'is-landscape');
+  /* A CLOSER VIEW ON A PHONE (26 Dec 2026). On an upright phone the 256-wide room was drawn 335px wide, 36% of the screen high. FREE play
+     there looks through a window 200 wide that slides with the Bot, so everything is 28% bigger; the most it hides is 28px on the far
+     side of the room from you. Drawing only: the sim still runs the whole room, and Paid keeps the whole room in view. */
+  let VW=RUN.w, cam=0;
+  const aim=()=>{ cam = VW===RUN.w ? 0 : Math.max(12, Math.min(RUN.w-12-VW, s.px+PW/2-VW/2)); };
   function fitCanvas(){
     const box=(function(){ /* CONTENT box, not the border box: getBoundingClientRect
       includes the host's padding (the shared device layer puts 12px on .surface),
@@ -2407,7 +2412,8 @@ if(!HEADLESS){
       const px=(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0);
       const py=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0);
       return { width:Math.max(0,host.clientWidth-px), height:Math.max(0,host.clientHeight-py) }; })();
-    const ar=RUN.w/RUN.h; let w=box.width, h=w/ar; if(h>box.height){ h=box.height; w=h*ar; }
+    VW = (box.width>0 && box.width<500 && box.height>box.width*1.15 && !document.body.classList.contains('mode-paid')) ? 200 : RUN.w;
+    const ar=VW/RUN.h; let w=box.width, h=w/ar; if(h>box.height){ h=box.height; w=h*ar; }
     w=Math.max(80,Math.floor(w)); h=Math.max(44,Math.floor(h));
     cv.style.width=w+'px'; cv.style.height=h+'px';
     /* Back the canvas with REAL DEVICE PIXELS. Before this the backing store was
@@ -2415,11 +2421,11 @@ if(!HEADLESS){
        resampled by 3.7 — the blur the Founder saw on a laptop. */
     const dpr=Math.min(3, window.devicePixelRatio||1);
     const bw=Math.max(256,Math.round(w*dpr));
-    if(cv.width!==bw){ cv.width=bw; cv.height=Math.round(bw/ar); }
-    S=cv.width/RUN.w;
+    if(cv.width!==bw || cv.height!==Math.round(bw/ar)){ cv.width=bw; cv.height=Math.round(bw/ar); }
+    S=cv.width/VW;
     ctx.imageSmoothingEnabled=false;
   }
-  addEventListener('resize',fitCanvas); fitCanvas(); setTimeout(fitCanvas,120);
+  addEventListener('resize',fitCanvas); fitCanvas(); setTimeout(fitCanvas,120); setTimeout(fitCanvas,520); setTimeout(fitCanvas,1200);
 
   const hero=new Image(); let heroOK=false, heroBox=null;
   hero.onload=()=>{
@@ -2541,20 +2547,20 @@ if(!HEADLESS){
     if(b.sp==='fire'){ px(b.x-2,b.y-2,4,4,'#ffca7a'); }
   }
   function drawCard(msg,sub){
-    ctx.fillStyle='rgba(10,6,10,.62)'; ctx.fillRect(0,HUD_H*S,RUN.w*S,WORLD_H*S);
+    ctx.fillStyle='rgba(10,6,10,.62)'; ctx.fillRect(0,HUD_H*S,VW*S,WORLD_H*S);
     const cy=RUN.h/2;
     if(heroOK && heroBox){
       const w=Math.round(46*S), h=Math.round(46*S);
       ctx.save(); ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality='high';
       ctx.drawImage(hero, heroBox.x,heroBox.y,heroBox.w,heroBox.h,
-                    Math.round((RUN.w/2-92)*S), Math.round((cy-26)*S), w, h);
+                    Math.round((VW/2-92)*S), Math.round((cy-26)*S), w, h);
       ctx.imageSmoothingEnabled=false; ctx.restore();
     }
-    txt(msg, RUN.w/2+24, cy+2, 12, PAL.cream, 'center');
-    if(sub) txt(sub, RUN.w/2+24, cy+16, 8, PAL.amber, 'center');
+    txt(msg, VW/2+24, cy+2, 12, PAL.cream, 'center');
+    if(sub) txt(sub, VW/2+24, cy+16, 8, PAL.amber, 'center');
   }
   function draw(){
-    const t=s.timeMs;
+    aim(); const t=s.timeMs;
     /* ---- 1. the world, on the pixel buffer ---- */
     const hue=(s.round*37)%360;
     const grd=g.createLinearGradient(0,0,0,WORLD_H);
@@ -2587,19 +2593,19 @@ if(!HEADLESS){
       px(k.x+3,k.y+4,3,3,'#140d12'); px(k.x+8,k.y+4,3,3,'#140d12'); }
 
     /* ---- 2. the visible canvas: ribbon, blit, then everything that is TEXT ---- */
-    ctx.fillStyle='#150e14'; ctx.fillRect(0,0,RUN.w*S,HUD_H*S);
-    ctx.drawImage(world, 0, Math.round(HUD_H*S), Math.round(RUN.w*S), Math.round(WORLD_H*S));
+    ctx.fillStyle='#150e14'; ctx.fillRect(0,0,VW*S,HUD_H*S);
+    ctx.drawImage(world, Math.round(-cam*S), Math.round(HUD_H*S), Math.round(RUN.w*S), Math.round(WORLD_H*S));
     txt('SCORE '+pad(s.score,7), 5, 10.5, 9, PAL.cream);
     txt('ROUND '+s.round+'/'+ROUNDS_TOTAL, 5, 20.5, 9, PAL.cream);
-    txt('BOTS '+s.lives, RUN.w-5, 10.5, 9, PAL.amber, 'right');
-    let lx=RUN.w-5;
+    txt('BOTS '+s.lives, VW-5, 10.5, 9, PAL.amber, 'right');
+    let lx=VW-5;
     for(let i=EXTEND_WORD.length-1;i>=0;i--){
       txt(EXTEND_WORD[i], lx, 20.5, 9, s.letters[LETTERS[i]]?PAL.mint:'#4a3b45', 'right'); lx-=10; }
-    if(s.hurried && Math.floor(t/250)%2===0) txt('HURRY UP!', RUN.w/2, 20.5, 9, PAL.red, 'center');
-    if(s.boss) txt('FOREMAN '+s.boss.hp, RUN.w/2, 10.5, 9, PAL.red, 'center');
+    if(s.hurried && Math.floor(t/250)%2===0) txt('HURRY UP!', VW/2, 20.5, 9, PAL.red, 'center');
+    if(s.boss) txt('FOREMAN '+s.boss.hp, VW/2+8, 10.5, 9, PAL.red, 'center');
     if(s.st!=='die' && (s.inv<=0 || Math.floor(t/80)%2===0))
-      drawHeroNative(s.px, s.py, s.dir, s.fireCd>FIRE_CD-120, false);
-    for(const f of s.fx) txt(f.txt, f.x, f.y+HUD_H-(900-f.t)/40, 8, PAL.cream, 'center');
+      drawHeroNative(s.px-cam, s.py, s.dir, s.fireCd>FIRE_CD-120, false);
+    for(const f of s.fx) txt(f.txt, f.x-cam, f.y+HUD_H-(900-f.t)/40, 8, PAL.cream, 'center');
     if(s.st!=='run'){
       const msg = s.st==='ready'? (s.round===BOSS_ROUND?'THE FOREMAN':'ROUND '+s.round)
                 : s.st==='die'? 'BOT DOWN' : s.st==='extend'? 'E X T E N D' : 'ROUND CLEAR';
@@ -2635,8 +2641,8 @@ if(!HEADLESS){
     else if(J[e.key])hj=false; else if(B[e.key])hb=false; });
 
   function startRun(){ s=freshRun(); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); }
-  function idleForPaid(){ s=freshRun(); active=false; }
-  function resumeFree(){ s=freshRun(); active=true; prevPhase='play'; overO.classList.remove('show'); }
+  function idleForPaid(){ s=freshRun(); active=false; fitCanvas(); }
+  function resumeFree(){ s=freshRun(); active=true; fitCanvas(); prevPhase='play'; overO.classList.remove('show'); }
   window.BubbleBotEngine = { start:startRun, idle:idleForPaid, resumeFree:resumeFree, state:()=>s };
   function endRun(){ active=false; syncHUD();
     const res={ score:s.score, round:s.round, pops:s.pops, timeMs:s.timeMs };
@@ -2659,7 +2665,6 @@ if(!HEADLESS){
   try{ var _p=new URLSearchParams(location.search); if(!_p.get('phantom_action') && _p.get('src')!=='browse') openRules(); }catch(e){}
 })();
 }
-
 </script>
 
 <!-- Shared wallet libs (loaded once; the wallet LOGIC stays dead until Paid is chosen — mirrors live Mr Bot / Rush). -->
